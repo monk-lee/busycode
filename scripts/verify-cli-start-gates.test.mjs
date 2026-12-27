@@ -9,8 +9,10 @@ import { shortcut } from '../src/shortcuts.ts'
 import { historyLimit, idle, playback } from '../src/simulation/playback.ts'
 import { scenarios } from '../src/simulation/scenarios.ts'
 
-const submit = (state, task, now = 0) => playback(state, { type: 'submit', task, now, random: 0 })
-const tick = (state, now = state.due, random = 0) => playback(state, { type: 'tick', now, random, mode: 0 })
+const submit = (state, task, now = 0, jitter = 0.5) =>
+  playback(state, { type: 'submit', task, now, random: 0, jitter })
+const tick = (state, now = state.due, random = 0, jitter = 0.5) =>
+  playback(state, { type: 'tick', now, random, jitter, mode: 0 })
 const toggle = (state, now) => playback(state, { type: 'toggle', now })
 
 test('each CLI waits for input unless a demo is explicitly requested', async (t) => {
@@ -43,14 +45,40 @@ test('whitespace, the clock and pause keys cannot start an idle session', () => 
   assert.equal(toggle(idle, 100), idle)
 })
 
+test('each task gets a new pace, with independent delays for each step', () => {
+  const start = submit(idle, 'Fix the flaky tests', 0, 0)
+  const later = submit(idle, start.task, 0, 0.9999)
+  assert.equal(start.scenario, later.scenario)
+  assert.ok(0 < start.due && start.due < later.due && later.due <= 400)
+
+  let state = start
+  const durations = [0, 0.9999, 0.5].map((pace) => {
+    const firstRead = state.due
+    for (const kind of ['read', 'edit', 'test', 'note', 'next']) {
+      const now = state.due
+      const random = kind === 'read' ? pace : 0
+      const early = tick(state, now, random, 0)
+      const late = tick(state, now, random, 0.9999)
+      assert.equal(early.scenario, late.scenario)
+      assert.ok(now < early.due && early.due < late.due && late.due - now <= 2250)
+      if (kind === 'note') assert.ok(early.due - now >= 1200)
+      state = tick(state, now, random)
+      assert.equal(state.entries.at(-1).kind, kind)
+    }
+    return state.due - firstRead
+  })
+  const [fast, slow, medium] = durations
+  assert.ok(fast < medium && medium < slow && slow > fast * 1.7)
+})
+
 test('only active time counts toward a pending event and the displayed duration', () => {
   const start = submit(idle, '테스트 해줘')
   assert.equal(start.entries[0].text, '테스트 해줘')
   const pause = toggle(start, 200)
   assert.equal(tick(pause, 40000), pause)
   const resume = submit(pause, '', 40200)
-  assert.equal(resume.due, 40450)
-  assert.equal(tick(resume, 40449), resume)
+  assert.equal(resume.due, 40000 + start.due)
+  assert.equal(tick(resume, resume.due - 1), resume)
   const read = tick(resume)
   assert.equal(read.entries.at(-1).seconds, 0)
   assert.equal(read.entries.at(-1).kind, 'read')
@@ -60,7 +88,7 @@ test('only active time counts toward a pending event and the displayed duration'
 
 test('a new prompt supersedes pending events without clearing previous output', () => {
   const first = submit(idle, 'first')
-  const second = submit(first, 'second', 300)
+  const second = submit(first, 'second', first.due - 1)
   assert.notEqual(second.scenario, first.scenario)
   assert.equal(tick(second, first.due), second)
   assert.deepEqual(

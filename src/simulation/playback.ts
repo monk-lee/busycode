@@ -3,7 +3,22 @@ import { scenarios, type Scenario } from './scenarios.ts'
 export const historyLimit = 80
 const phases = ['read', 'edit', 'test', 'note', 'next'] as const
 type Phase = (typeof phases)[number]
-const delays = { read: 4300, edit: 2900, test: 2500, note: 4200, next: 1700 }
+// Pick a fresh pace for each file, then vary each operation independently.
+function delayAfter(phase: Phase, pace: number, jitter: number) {
+  switch (phase) {
+    case 'read':
+      return Math.round((550 + jitter * 550) * pace)
+    case 'edit':
+      return Math.round((900 + jitter * 600) * pace)
+    case 'test':
+      return Math.round((500 + jitter * 700) * pace)
+    case 'note':
+      // Leave time to read the punchline even during a fast run.
+      return 1200 + Math.round(jitter * 800)
+    case 'next':
+      return 180 + Math.round(jitter * 500)
+  }
+}
 export type Entry = { id: number } & (
   { kind: 'request'; text: string } | { kind: Phase; scenario: Scenario; seconds: number; mode: number }
 )
@@ -14,6 +29,7 @@ export interface Playback {
   scenario: Scenario
   remaining: Scenario[]
   phase: Phase
+  pace: number
   due: number
   started: number
   pausedAt: number
@@ -28,6 +44,7 @@ export const idle: Playback = {
   scenario: scenarios[0],
   remaining: scenarios,
   phase: 'read',
+  pace: 1,
   due: 0,
   started: 0,
   pausedAt: 0,
@@ -38,8 +55,8 @@ export const idle: Playback = {
 
 type Action =
   | { type: 'toggle'; now: number }
-  | { type: 'submit'; task: string; now: number; random: number }
-  | { type: 'tick'; now: number; random: number; mode: number }
+  | { type: 'submit'; task: string; now: number; random: number; jitter: number }
+  | { type: 'tick'; now: number; random: number; jitter: number; mode: number }
 
 function pick(state: Playback, random: number, title?: string) {
   const pool = state.remaining.length ? state.remaining : scenarios
@@ -70,7 +87,7 @@ export function playback(state: Playback, action: Action): Playback {
       status: 'running',
       task,
       started: now,
-      due: now + 450,
+      due: now + 120 + Math.round(action.jitter * 260),
       entries: [...history, { kind: 'request', id, text: task }],
     }
   }
@@ -80,6 +97,7 @@ export function playback(state: Playback, action: Action): Playback {
     phase === 'next' ? pick(state, action.random) : { scenario: state.scenario, remaining: state.remaining }
   const { scenario } = selection
   const index = phases.indexOf(phase)
+  const pace = phase === 'read' ? 0.5 + action.random : state.pace
   const entry: Entry = {
     kind: phase,
     id,
@@ -91,7 +109,8 @@ export function playback(state: Playback, action: Action): Playback {
     ...state,
     ...selection,
     phase: phases[(index + 1) % phases.length],
-    due: now + delays[phase],
+    pace,
+    due: now + delayAfter(phase, pace, action.jitter),
     files:
       phase === 'edit' && !state.files.includes(scenario.path)
         ? [...state.files, scenario.path]
