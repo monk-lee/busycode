@@ -1,12 +1,16 @@
 import { useEffect, useEffectEvent, useReducer } from 'react'
 import { idle, playback } from './playback'
 
+function draw() {
+  return { random: Math.random(), jitter: Math.random() }
+}
+
 export function usePlayback(demo: string, now: number, mode: number) {
   const [state, dispatch] = useReducer(playback, { demo, now }, (initial) =>
-    initial.demo ? playback(idle, { type: 'submit', task: initial.demo, now: initial.now, random: 0 }) : idle,
+    initial.demo ? playback(idle, { type: 'submit', task: initial.demo, now: initial.now, ...draw() }) : idle,
   )
   const advance = useEffectEvent(() =>
-    dispatch({ type: 'tick', now: performance.now(), mode, random: Math.random() }),
+    dispatch({ type: 'tick', now: performance.now(), mode, ...draw() }),
   )
   useEffect(() => {
     if (state.status !== 'running') return
@@ -20,7 +24,7 @@ export function usePlayback(demo: string, now: number, mode: number) {
     return () => window.clearTimeout(timer)
   }, [state.due, state.status])
   function submit(task: string) {
-    dispatch({ type: 'submit', task, now: performance.now(), random: Math.random() })
+    dispatch({ type: 'submit', task, now: performance.now(), ...draw() })
   }
   function toggle() {
     dispatch({ type: 'toggle', now: performance.now() })
