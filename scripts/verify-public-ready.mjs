@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 const SITE_URL = 'https://busycode.monklabs.dev/'
 const SITE_HOST = 'busycode.monklabs.dev'
 const MANIFEST_PATH = '/site.webmanifest'
-const OG_IMAGE_PATH = '/og-image.png'
+const OG_IMAGE_PATH = '/og-image.png?v=2'
 const OG_IMAGE_URL = `${SITE_URL.slice(0, -1)}${OG_IMAGE_PATH}`
 
 async function readText(path) {
@@ -112,7 +112,7 @@ function validateIndexHtml(html, issues, label, { built = false } = {}) {
   }
 
   const themeColor = findMetaContent(html, 'name', 'theme-color')
-  if (themeColor !== '#0b0c0b') {
+  if (themeColor !== '#101113') {
     issues.push(`${label} must include the BusyCode theme color`)
   }
 
@@ -124,12 +124,12 @@ function validateIndexHtml(html, issues, label, { built = false } = {}) {
     issues.push(`${label} must link ${MANIFEST_PATH}`)
   }
 
-  if (!hasLink(html, 'icon', '/favicon-32.png')) {
-    issues.push(`${label} must link /favicon-32.png`)
+  if (!hasLink(html, 'icon', '/favicon-32.png?v=2')) {
+    issues.push(`${label} must link /favicon-32.png?v=2`)
   }
 
-  if (!hasLink(html, 'apple-touch-icon', '/apple-touch-icon.png')) {
-    issues.push(`${label} must link /apple-touch-icon.png`)
+  if (!hasLink(html, 'apple-touch-icon', '/apple-touch-icon.png?v=2')) {
+    issues.push(`${label} must link /apple-touch-icon.png?v=2`)
   }
 
   const openGraphChecks = [
@@ -260,8 +260,8 @@ function validateManifest(manifest, issues, label) {
     start_url: '/',
     scope: '/',
     display: 'standalone',
-    background_color: '#0b0c0b',
-    theme_color: '#0b0c0b',
+    background_color: '#101113',
+    theme_color: '#101113',
     lang: 'en',
   }
 
@@ -277,8 +277,8 @@ function validateManifest(manifest, issues, label) {
 
   const icons = manifest.icons ?? []
   for (const [src, sizes] of [
-    ['/icon-192.png', '192x192'],
-    ['/icon-512.png', '512x512'],
+    ['/icon-192.png?v=2', '192x192'],
+    ['/icon-512.png?v=2', '512x512'],
   ]) {
     if (!icons.some((icon) => icon.src === src && icon.sizes === sizes && icon.type === 'image/png')) {
       issues.push(`${label} must include icon ${src} ${sizes}`)

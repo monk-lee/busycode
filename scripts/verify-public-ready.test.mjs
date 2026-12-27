@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { collectPublicReadyIssues } from './verify-public-ready.mjs'
 
 const siteUrl = 'https://busycode.monklabs.dev/'
-const ogImageUrl = 'https://busycode.monklabs.dev/og-image.png'
+const ogImageUrl = 'https://busycode.monklabs.dev/og-image.png?v=2'
 const securityHeaders = `/*
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff
@@ -40,27 +40,27 @@ async function writeFixture(root, overrides = {}) {
     <title>BusyCode - Fake AI Agent CLI Simulator</title>
     <meta name="description" content="BusyCode is a browser-based fake AI agent CLI simulator that makes a screen look like Claude Code, Codex, Gemini CLI, or OpenCode is actively working." />
     <meta name="author" content="MonkLabs" />
-    <meta name="theme-color" content="#0b0c0b" />
+    <meta name="theme-color" content="#101113" />
     <link rel="canonical" href="${siteUrl}" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="BusyCode" />
     <meta property="og:title" content="BusyCode - Fake AI Agent CLI Simulator" />
-    <meta property="og:description" content="Make any screen look like an AI coding agent is exploring, thinking, editing, and verifying a codebase." />
+    <meta property="og:description" content="Look busy. Ship nothing. Simulate an AI coding agent in your browser with Claude Code, Codex, Gemini CLI, or OpenCode." />
     <meta property="og:url" content="${siteUrl}" />
     <meta property="og:image" content="${ogImageUrl}" />
     <meta property="og:image:secure_url" content="${ogImageUrl}" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="BusyCode social preview showing a fake AI agent CLI simulator interface." />
+    <meta property="og:image:alt" content="A pixel art cat naps on a keyboard above the BusyCode logo. Look busy. Ship nothing." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="BusyCode - Fake AI Agent CLI Simulator" />
-    <meta name="twitter:description" content="Make any screen look like an AI coding agent is exploring, thinking, editing, and verifying a codebase." />
+    <meta name="twitter:description" content="Look busy. Ship nothing. Simulate an AI coding agent in your browser with Claude Code, Codex, Gemini CLI, or OpenCode." />
     <meta name="twitter:image" content="${ogImageUrl}" />
-    <meta name="twitter:image:alt" content="BusyCode social preview showing a fake AI agent CLI simulator interface." />
+    <meta name="twitter:image:alt" content="A pixel art cat naps on a keyboard above the BusyCode logo. Look busy. Ship nothing." />
     <script type="application/ld+json">
       {"@context":"https://schema.org","@type":"WebApplication","name":"BusyCode","url":"${siteUrl}","image":"${ogImageUrl}","description":"BusyCode is a browser-based fake AI agent CLI simulator.","applicationCategory":"EntertainmentApplication","operatingSystem":"Any","creator":{"@type":"Organization","name":"MonkLabs","url":"https://monklabs.dev/"}}
     </script>
@@ -127,12 +127,12 @@ async function writeFixture(root, overrides = {}) {
         start_url: '/',
         scope: '/',
         display: 'standalone',
-        background_color: '#0b0c0b',
-        theme_color: '#0b0c0b',
+        background_color: '#101113',
+        theme_color: '#101113',
         lang: 'en',
         icons: [
-          { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/icon-192.png?v=2', sizes: '192x192', type: 'image/png' },
+          { src: '/icon-512.png?v=2', sizes: '512x512', type: 'image/png' },
         ],
       }),
   )
@@ -195,6 +195,24 @@ test('accepts a public-ready BusyCode static build', async () => {
   try {
     await writeFixture(root)
     assert.deepEqual(await collectPublicReadyIssues(root), [])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('rejects stale social preview URLs in built HTML', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'busycode-social-preview-'))
+
+  try {
+    await writeFixture(root)
+    const page = join(root, 'dist', 'index.html')
+    const html = await readFile(page, 'utf8')
+    await writeFile(page, html.replaceAll(ogImageUrl, ogImageUrl.split('?')[0]))
+    const issues = await collectPublicReadyIssues(root)
+
+    for (const field of ['og:image=', 'og:image:secure_url=', 'twitter:image=', 'JSON-LD WebApplication image']) {
+      assert(issues.some((issue) => issue.includes(field) && issue.includes(ogImageUrl)), field)
+    }
   } finally {
     await rm(root, { recursive: true, force: true })
   }
