@@ -1,9 +1,9 @@
+import { taskLabel } from '../simulation/flows'
 import { workspacePath } from '../profiles'
 import type { Playback } from '../simulation/playback'
 
 export default function OpenSidebar({ state }: { state: Playback }) {
-  const { task, files, scenario, tokens, phase } = state
-  const step = { read: 0, edit: 1, test: 2, note: 3, next: 3 }[phase]
+  const { task, files, scenario, tokens, flow, step } = state
   return (
     <aside id='side'>
       <b id='openTitle'>{task}</b>
@@ -17,10 +17,10 @@ export default function OpenSidebar({ state }: { state: Playback }) {
       </section>
       <section>
         <b>Todo</b>
-        {['Inspect ' + scenario.path, 'Apply patch', 'Run checks'].map((title, i) => (
-          <div key={title} className={i < step ? 'done' : i === step ? 'now' : ''}>
+        {flow.map((op, i) => (
+          <div key={op} className={i < step ? 'done' : i === step ? 'now' : ''}>
             {i < step ? '☑ ' : i === step ? '◉ ' : '☐ '}
-            {title}
+            {taskLabel(op, scenario)}
           </div>
         ))}
       </section>

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import Controls from '../Controls'
 import Icon from '../Icon'
 import type { Profile } from '../profiles'
+import { activeThought } from '../simulation/playback'
 import type { Scenario } from '../simulation/scenarios'
 import { usePlayback } from '../simulation/usePlayback'
 import Welcome from './Welcome'
@@ -25,9 +26,10 @@ export default function Session({ profile, example, demo, now, back }: Props) {
   const [follow, setFollow] = useState(true)
   const view = useRef<HTMLDivElement>(null)
   const prompt = useRef<HTMLInputElement>(null)
-  const { state, submit, toggle } = usePlayback(demo, now, mode)
+  const { state, submit, toggle } = usePlayback(profile.id, demo, now, mode)
   const idle = state.status === 'idle'
   const running = state.status === 'running'
+  const thought = activeThought(state)
   const classes = [
     'inSession',
     idle && 'idle',
@@ -40,7 +42,7 @@ export default function Session({ profile, example, demo, now, back }: Props) {
   useLayoutEffect(() => {
     const history = view.current!
     if (follow) history.scrollTop = history.scrollHeight
-  }, [state.entries, follow])
+  }, [state.entries, follow, thought])
   function focus() {
     setMenu(false)
     prompt.current?.focus({ preventScroll: true })
@@ -132,6 +134,12 @@ export default function Session({ profile, example, demo, now, back }: Props) {
                       <Welcome provider={profile.id} task={state.task} />
                     </div>
                     <Transcript provider={profile.id} entries={state.entries} />
+                    {profile.id === 'open' && thought && (
+                      <div className='thought'>
+                        <div>{thought}</div>
+                        <div className='muted'>{state.scenario.work}…</div>
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div id='dock'>

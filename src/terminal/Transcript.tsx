@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { taskLabel, type Flow } from '../simulation/flows'
 import type { Provider } from '../profiles'
 import type { Entry } from '../simulation/playback'
 import type { Scenario } from '../simulation/scenarios'
@@ -9,8 +10,13 @@ const labels = {
   gemini: ['ReadFile', 'Edit', 'Shell'],
   open: ['Read', 'Edit', 'Run tests'],
 }
+
+function lineNumber(s: Scenario) {
+  return Math.floor(s.lines * 0.625)
+}
+
 function Patch({ scenario: s }: { scenario: Scenario }) {
-  const line = Math.floor(s.lines * 0.625)
+  const line = lineNumber(s)
   return (
     <div className='patch'>
       <div className='minus'>
@@ -23,6 +29,79 @@ function Patch({ scenario: s }: { scenario: Scenario }) {
         <span className='sign'>+</span>
         {s.after}
       </div>
+    </div>
+  )
+}
+
+function plan(provider: Provider, s: Scenario, flow: Flow) {
+  const steps = flow.slice(flow.indexOf('plan') + 1)
+  const title = { claude: 'Updated todos', codex: 'Updated Plan', gemini: 'Plan', open: 'Todos' }[provider]
+  return (
+    <div className='plan'>
+      <b>{provider === 'gemini' ? '✦ ' : provider === 'open' ? '# ' : '• '}{title}</b>
+      {steps.map((op, i) => (
+        <div className='detail' key={op}>
+          {provider === 'gemini' ? i + 1 + '. ' : '☐ '}{taskLabel(op, s)}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function lookup(provider: Provider, s: Scenario, kind: 'search' | 'explore') {
+  const search = kind === 'search'
+  const target = search ? s.before : './'
+  const label = {
+    claude: search ? 'Search' : 'Explore',
+    codex: 'Explored',
+    gemini: search ? 'SearchText' : 'ListDirectory',
+    open: search ? 'Grep' : 'List',
+  }[provider]
+  const hit = s.path + ':' + lineNumber(s) + '  ' + s.before
+  const details = search ? hit : 'README.md   ' + s.path + '   .gitignore'
+  const prefix = { claude: '●', codex: '•', gemini: '✓', open: '→' }[provider]
+  return (
+    <div className='tool'>
+      <span className='symbol'>{prefix}</span>
+      <b>{label}</b>
+      {provider === 'claude' ? '(' + target + ')' : provider !== 'codex' && ' ' + target}
+      <div className='detail'>
+        {provider === 'codex'
+          ? '└ ' + (search ? 'Search ' + target + '\n  ' + hit : 'List files\n  ' + details)
+          : (provider === 'claude' ? '⎿  ' : '') + details}
+      </div>
+    </div>
+  )
+}
+
+function shell(provider: Provider, s: Scenario, kind: 'stat' | 'diff' | 'fail') {
+  const line = lineNumber(s)
+  const failed = kind === 'fail'
+  const command = failed ? 'check ' + s.path : 'git diff ' + (kind === 'stat' ? '--stat ' : '') + '-- ' + s.path
+  const label = { claude: 'Bash', codex: 'Ran', gemini: 'Shell', open: 'Bash' }[provider]
+  const symbol = { claude: '●', codex: '•', gemini: failed ? '✗' : '✓', open: '#' }[provider]
+  return (
+    <div className='tool op2'>
+      <span className='symbol'>{symbol}</span>
+      <b>{label}</b>
+      {provider === 'claude' ? '(' + command + ')' : ' ' + command}
+      <div className='detail'>
+        {provider === 'claude' ? '⎿  ' : provider === 'codex' ? '└ ' : ''}
+        {failed ? (
+          <>
+            <span className='red'>FAIL {s.path}:{line}</span>
+            {'\n  Expected  ' + s.after + '\n  Received  ' + s.before}
+          </>
+        ) : kind === 'stat' ? (
+          <>
+            {s.path + ' | 2 '}<span className='ok'>+</span><span className='red'>-</span>
+            {'\n  1 file changed, 1 insertion(+), 1 deletion(-)'}
+          </>
+        ) : (
+          <span className='muted'>{'@@ -' + line + ' +' + line + ' @@'}</span>
+        )}
+      </div>
+      {kind === 'diff' && <Patch scenario={s} />}
     </div>
   )
 }
@@ -42,6 +121,9 @@ function item(provider: Provider, entry: Entry) {
         )}
       </div>
     )
+  if (kind === 'plan') return plan(provider, s, entry.flow)
+  if (kind === 'search' || kind === 'explore') return lookup(provider, s, kind)
+  if (kind === 'stat' || kind === 'diff' || kind === 'fail') return shell(provider, s, kind)
   const index = { read: 0, edit: 1, test: 2 }[kind]
   const symbol = { claude: '●', codex: '•', gemini: '✓', open: kind === 'read' ? '→' : '#' }[provider]
   const label = labels[provider][index]
@@ -87,7 +169,7 @@ function item(provider: Provider, entry: Entry) {
         {suffix}
       </div>
       {detail && <div className='detail'>{detail}</div>}
-      {kind === 'edit' && <Patch scenario={s} />}
+      {kind === 'edit' && !entry.flow.includes('stat') && <Patch scenario={s} />}
     </div>
   )
 }
