@@ -21,7 +21,7 @@ pnpm install
 pnpm dev
 ```
 
-The launcher lives in `src/launcher`. The four terminal layouts in `src/terminal` share a playback reducer in `src/simulation/playback.ts`. Add jokes to [scenarios.ts](src/simulation/scenarios.ts) with a unique title, a pretend edit, a check, and a punchline. Free-form prompts can lead to deliberately unrelated results. Automatic playback cycles through the catalog without repeating a scenario.
+The launcher lives in `src/launcher`. The four terminal layouts in `src/terminal` share a playback reducer in `src/simulation/playback.ts`. Add jokes to [scenarios.ts](src/simulation/scenarios.ts) with a unique title, a pretend edit, a check, and a punchline. Free-form prompts can lead to deliberately unrelated results. Automatic playback cycles through the catalog without repeating a scenario. Each CLI independently shuffles its five [workflows](src/simulation/flows.ts), including repairs and reviews of pending changes.
 
 ## Verification
 

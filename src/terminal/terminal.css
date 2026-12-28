@@ -577,6 +577,12 @@
 [data-mode='open'] .tool {
   color: #c6c6c6;
 }
+[data-mode='open'] .thought {
+  margin-top: 1lh;
+  padding-left: 1.5ch;
+  border-left: 0.25ch solid var(--tone);
+  color: var(--tone);
+}
 [data-mode='open'] .tool b {
   font-weight: 400;
 }

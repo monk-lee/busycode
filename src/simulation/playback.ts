@@ -1,15 +1,29 @@
+import type { Provider } from '../profiles'
+import { pickFlow, type Flow, type Operation } from './flows.ts'
 import { scenarios, type Scenario } from './scenarios.ts'
+import { thinkingLabel, thinkingStep } from './thinking.ts'
 
 export const historyLimit = 80
-const phases = ['read', 'edit', 'test', 'note', 'next'] as const
-type Phase = (typeof phases)[number]
+type Phase = Operation | 'note' | 'next'
+
+function currentPhase({ flow, step }: Playback): Phase {
+  return flow[step] ?? (step === flow.length ? 'note' : 'next')
+}
+
 // Pick a fresh pace for each file, then vary each operation independently.
 function delayAfter(phase: Phase, pace: number, jitter: number) {
   switch (phase) {
+    case 'explore':
+    case 'diff':
+    case 'plan':
+    case 'fail':
     case 'read':
       return Math.round((550 + jitter * 550) * pace)
     case 'edit':
       return Math.round((900 + jitter * 600) * pace)
+    case 'search':
+    case 'stat':
+      return Math.round((300 + jitter * 450) * pace)
     case 'test':
       return Math.round((500 + jitter * 700) * pace)
     case 'note':
@@ -20,7 +34,8 @@ function delayAfter(phase: Phase, pace: number, jitter: number) {
   }
 }
 export type Entry = { id: number } & (
-  { kind: 'request'; text: string } | { kind: Phase; scenario: Scenario; seconds: number; mode: number }
+  | { kind: 'request'; text: string }
+  | { kind: Phase; scenario: Scenario; flow: Flow; seconds: number; mode: number }
 )
 
 export interface Playback {
@@ -28,7 +43,12 @@ export interface Playback {
   task: string
   scenario: Scenario
   remaining: Scenario[]
-  phase: Phase
+  provider: Provider
+  flow: Flow
+  unused: Flow[]
+  step: number
+  thinkAt: number | null
+  lastThought: string | null
   pace: number
   due: number
   started: number
@@ -43,7 +63,12 @@ export const idle: Playback = {
   task: '',
   scenario: scenarios[0],
   remaining: scenarios,
-  phase: 'read',
+  provider: 'claude',
+  flow: [],
+  unused: [],
+  step: 0,
+  thinkAt: null,
+  lastThought: null,
   pace: 1,
   due: 0,
   started: 0,
@@ -53,10 +78,32 @@ export const idle: Playback = {
   entries: [],
 }
 
+type Draw = { random: number; jitter: number; roll: number; thinkRoll: number; labelRoll: number }
+
 type Action =
   | { type: 'toggle'; now: number }
-  | { type: 'submit'; task: string; now: number; random: number; jitter: number }
-  | { type: 'tick'; now: number; random: number; jitter: number; mode: number }
+  | ({ type: 'submit'; provider: Provider; task: string; now: number } & Draw)
+  | ({ type: 'tick'; now: number; mode: number } & Draw)
+
+export function activeThought(state: Playback) {
+  return state.status === 'running' && state.thinkAt === state.step ? state.lastThought : null
+}
+
+// Thinking replaces the normal wait before an operation. The operation stays pending.
+function schedule(
+  state: Playback,
+  { step, flow }: Pick<Playback, 'step' | 'flow'>,
+  action: Draw & { now: number },
+  delay: number,
+) {
+  const thinkAt = step === 0 ? thinkingStep(flow, action.thinkRoll) : state.thinkAt
+  const thinking = step === thinkAt
+  return {
+    thinkAt,
+    lastThought: thinking ? thinkingLabel(state.lastThought, action.labelRoll) : state.lastThought,
+    due: action.now + (thinking ? 1000 + Math.round(action.jitter * 2000) : delay),
+  }
+}
 
 function pick(state: Playback, random: number, title?: string) {
   const pool = state.remaining.length ? state.remaining : scenarios
@@ -81,47 +128,67 @@ export function playback(state: Playback, action: Action): Playback {
   if (action.type === 'submit') {
     const task = action.task.trim()
     if (!task) return state.status === 'paused' ? toggle(state, now) : state
+    const next = { ...pickFlow(action.provider, state.unused, state.flow, action.roll), step: 0 }
     return {
       ...idle,
       ...pick(state, action.random, task),
+      ...next,
+      ...schedule(state, next, action, 120 + Math.round(action.jitter * 260)),
+      provider: action.provider,
       status: 'running',
       task,
       started: now,
-      due: now + 120 + Math.round(action.jitter * 260),
       entries: [...history, { kind: 'request', id, text: task }],
     }
   }
   if (state.status !== 'running' || now < state.due) return state
-  const { phase } = state
-  const selection =
-    phase === 'next' ? pick(state, action.random) : { scenario: state.scenario, remaining: state.remaining }
-  const { scenario } = selection
-  const index = phases.indexOf(phase)
-  const pace = phase === 'read' ? 0.5 + action.random : state.pace
+  const phase = currentPhase(state)
+  const next = phase === 'next'
+    ? {
+        ...pick(state, action.random),
+        ...pickFlow(state.provider, state.unused, state.flow, action.roll),
+        step: 0,
+      }
+    : { scenario: state.scenario, flow: state.flow, step: state.step + 1 }
+  const { scenario, flow } = next
+  const pace = state.step === 0 ? 0.5 + action.random : state.pace
   const entry: Entry = {
     kind: phase,
     id,
     scenario,
+    flow,
     seconds: Math.floor((now - state.started) / 1000),
     mode: action.mode,
   }
   return {
     ...state,
-    ...selection,
-    phase: phases[(index + 1) % phases.length],
+    ...next,
     pace,
-    due: now + delayAfter(phase, pace, action.jitter),
+    ...schedule(state, next, action, delayAfter(phase, pace, action.jitter)),
     files:
       phase === 'edit' && !state.files.includes(scenario.path)
         ? [...state.files, scenario.path]
         : state.files,
-    tokens: state.tokens + 120 + index * 46,
+    tokens: state.tokens + 120 + state.step * 46,
     entries: [...history, entry],
   }
 }
 
-export function progressText({ phase, scenario }: Playback) {
-  switch (phase) {
+export function progressText(state: Playback) {
+  const thought = activeThought(state)
+  if (thought) return thought
+  const { scenario } = state
+  switch (currentPhase(state)) {
+    case 'plan':
+      return 'Planning changes'
+    case 'search':
+      return 'Searching for matches'
+    case 'fail':
+      return 'Reproducing the issue'
+    case 'stat':
+    case 'diff':
+      return 'Reviewing the diff'
+    case 'explore':
     case 'read':
       return 'Exploring workspace'
     case 'edit':

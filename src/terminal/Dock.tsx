@@ -2,7 +2,7 @@ import { useReducedMotion } from '../useReducedMotion'
 import { useEffect, useState, type RefObject } from 'react'
 import Icon from '../Icon'
 import { type Profile, workspacePath } from '../profiles'
-import { type Playback, progressText } from '../simulation/playback'
+import { activeThought, type Playback, progressText } from '../simulation/playback'
 
 function Progress({ profile, state }: { profile: Profile; state: Playback }) {
   const still = useReducedMotion()
@@ -29,7 +29,7 @@ function Progress({ profile, state }: { profile: Profile; state: Playback }) {
   if (profile.id === 'codex')
     return (
       <>
-        • <b>Working</b>{' '}
+        • <b>{activeThought(state) ?? 'Working'}</b>{' '}
         <span className='muted'>
           ({time} • <strong>esc</strong> to interrupt)
         </span>
